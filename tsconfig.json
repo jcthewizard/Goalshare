@@ -2,5 +2,13 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true
-  }
+  },
+  "exclude": [
+    "functions",
+    "default",
+    "goalshare",
+    "goalshare-backend",
+    "dataconnect-generated",
+    "node_modules"
+  ]
 }

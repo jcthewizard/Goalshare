@@ -21,6 +21,7 @@ export interface Milestone {
   description?: string;
   imageUri?: string;
   isMilestone?: boolean;
+  targetDate?: string | Date | null;
   createdAt: string | Date;
 }
 
@@ -45,6 +46,7 @@ export interface Goal {
   targetDate?: string | Date | null;
   isPinned?: boolean;
   isCompleted?: boolean;
+  completed?: boolean;
   completedDate?: string | Date | null;
   themeColors?: ThemeColors;
   milestones: Milestone[];
