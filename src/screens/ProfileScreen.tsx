@@ -1,68 +1,50 @@
-/* eslint-disable */
 // @ts-nocheck
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
-  View,
-  StyleSheet,
   Alert,
+  Image,
   SafeAreaView,
   ScrollView,
-  TouchableOpacity,
+  StyleSheet,
   Text,
-  Image,
-  Modal,
-  Dimensions,
-  Platform,
-  StatusBar
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import {
-  Avatar,
-  Title,
-  Button,
-  Card,
-  Divider,
-  useTheme,
-  Tabs,
-  Tab,
-  Paragraph,
-  Surface,
-  IconButton,
-  TextInput,
-  FAB
-} from 'react-native-paper';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Avatar } from 'react-native-paper';
 import { FontAwesome5 } from '@expo/vector-icons';
-import { StackScreenProps } from '@react-navigation/stack';
-import { MainTabParamList } from '../navigation';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../contexts/FirebaseAuthContext';
 import { useGoals } from '../contexts/FirebaseGoalContext';
+import { FriendsList } from '../components/FriendsList';
+import { getGoalStats } from '../utils/goalUtils';
+import { palette } from '../theme/theme';
 
+const ProgressBar = ({ label, value, color }) => (
+  <View style={styles.progressBlock}>
+    <View style={styles.progressLabelRow}>
+      <Text style={styles.progressLabel}>{label}</Text>
+      <Text style={styles.progressValue}>{value}%</Text>
+    </View>
+    <View style={styles.progressTrack}>
+      <View style={[styles.progressFill, { width: `${value}%`, backgroundColor: color }]} />
+    </View>
+  </View>
+);
+
+const StatCard = ({ icon, label, value, color }) => (
+  <View style={styles.statCard}>
+    <View style={[styles.statIcon, { backgroundColor: color }]}>
+      <FontAwesome5 name={icon} size={15} color="#FFFFFF" />
+    </View>
+    <Text style={styles.statValue}>{value}</Text>
+    <Text style={styles.statLabel}>{label}</Text>
+  </View>
+);
 
 const ProfileScreen = () => {
   const { user, logout } = useAuth();
   const { goals } = useGoals();
-  const theme = useTheme();
-
-  // Calculate stats
-  const totalGoals = goals?.length || 0;
-  const completedGoals = goals?.filter(goal => goal.isCompleted).length || 0;
-  const totalMilestones = goals?.reduce(
-    (sum, goal) => sum + (goal.milestones?.length || 0) + (goal.timeline?.length || 0),
-    0
-  ) || 0;
-  // Timeline items represent completed items
-  const completedMilestones = goals?.reduce(
-    (sum, goal) => sum + (goal.timeline?.length || 0),
-    0
-  ) || 0;
-
-  const goalCompletionRate = totalGoals > 0
-    ? Math.round((completedGoals / totalGoals) * 100)
-    : 0;
-
-  const milestoneCompletionRate = totalMilestones > 0
-    ? Math.round((completedMilestones / totalMilestones) * 100)
-    : 0;
+  const stats = getGoalStats(goals || []);
 
   const handleLogout = async () => {
     try {
@@ -72,277 +54,199 @@ const ProfileScreen = () => {
     }
   };
 
-  // Profile header with profile info
-  const renderProfileHeader = () => (
-    <LinearGradient
-      colors={['#FF5F5F', '#FF8C8C']}
-      style={styles.profileHeader}
-    >
-      <View style={styles.profileInfo}>
-        <View style={styles.avatarContainer}>
-          {user?.photoURL ? (
-            <Image
-              source={{ uri: user.photoURL }}
-              style={styles.avatarImage}
-            />
-          ) : (
-            <Avatar.Text
-              size={80}
-              label={user?.displayName?.substring(0, 2)?.toUpperCase() || '?'}
-              color="#FFF"
-              style={styles.avatar}
-              labelStyle={{ fontWeight: '700' }}
-            />
-          )}
-        </View>
-        <Text style={styles.userName}>{user?.displayName || 'User'}</Text>
-        <Text style={styles.userEmail}>{user?.email}</Text>
-      </View>
-    </LinearGradient>
-  );
-
-  // Render the logout button
-  const renderLogoutButton = () => (
-    <TouchableOpacity
-      style={styles.logoutButton}
-      onPress={handleLogout}
-    >
-      <Text style={styles.logoutButtonText}>Logout</Text>
-    </TouchableOpacity>
-  );
+  const initials = user?.displayName?.substring(0, 2)?.toUpperCase() || user?.email?.substring(0, 2)?.toUpperCase() || '?';
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {renderProfileHeader()}
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <LinearGradient colors={['#17202A', '#2F80ED']} style={styles.header}>
+          <View style={styles.avatarFrame}>
+            {user?.photoURL ? (
+              <Image source={{ uri: user.photoURL }} style={styles.avatarImage} />
+            ) : (
+              <Avatar.Text size={82} label={initials} color="#FFFFFF" style={styles.avatar} />
+            )}
+          </View>
+          <Text style={styles.name}>{user?.displayName || 'Goalshare User'}</Text>
+          <Text style={styles.email}>{user?.email}</Text>
+        </LinearGradient>
 
-        {/* Stats Section */}
-        <View style={styles.statsSection}>
-          <Text style={styles.sectionTitle}>Your Progress</Text>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Progress</Text>
+          <View style={styles.statGrid}>
+            <StatCard icon="bullseye" label="Goals" value={stats.totalGoals} color={palette.blue} />
+            <StatCard icon="check" label="Complete" value={stats.completedGoals} color={palette.green} />
+            <StatCard icon="tasks" label="Steps" value={stats.totalSteps} color={palette.coral} />
+          </View>
 
-          {/* Stats Cards */}
-          <View style={styles.statsCards}>
-            {/* Goals Card */}
-            <Card style={styles.statsCard}>
-              <LinearGradient
-                colors={['#35CAFC', '#70D6FF']}
-                style={styles.statsCardContent}
-              >
-                <View style={styles.statsIconContainer}>
-                  <FontAwesome5 name="flag" size={22} color="#FFF" />
-                </View>
-                <Text style={styles.statsNumber}>{totalGoals}</Text>
-                <Text style={styles.statsLabel}>Total Goals</Text>
-              </LinearGradient>
-            </Card>
-
-            {/* Completed Goals Card */}
-            <Card style={styles.statsCard}>
-              <LinearGradient
-                colors={['#4CD964', '#7CEC9F']}
-                style={styles.statsCardContent}
-              >
-                <View style={styles.statsIconContainer}>
-                  <FontAwesome5 name="check-circle" size={22} color="#FFF" />
-                </View>
-                <Text style={styles.statsNumber}>{completedGoals}</Text>
-                <Text style={styles.statsLabel}>Completed</Text>
-              </LinearGradient>
-            </Card>
+          <View style={styles.progressCard}>
+            <ProgressBar label="Goal completion" value={stats.goalCompletionRate} color={palette.blue} />
+            <ProgressBar label="Step completion" value={stats.stepCompletionRate} color={palette.green} />
           </View>
         </View>
 
-        {renderLogoutButton()}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Friends</Text>
+          <View style={styles.friendsShell}>
+            <FriendsList />
+          </View>
+        </View>
+
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+          <FontAwesome5 name="sign-out-alt" size={15} color={palette.rose} />
+          <Text style={styles.logoutText}>Log Out</Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
+    backgroundColor: palette.canvas,
   },
-  scrollContent: {
-    paddingBottom: 70, // Extra padding to ensure logout button is accessible above bottom navigation
+  content: {
+    paddingBottom: 118,
   },
-  profileHeader: {
-    paddingTop: 40,
-    paddingBottom: 30,
-    borderBottomLeftRadius: 30,
-    borderBottomRightRadius: 30,
-  },
-  profileInfo: {
+  header: {
+    margin: 18,
+    borderRadius: 28,
+    paddingVertical: 28,
+    paddingHorizontal: 20,
     alignItems: 'center',
   },
-  avatarContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  avatarFrame: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.24)',
+    marginBottom: 14,
   },
   avatar: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
   },
   avatarImage: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
   },
-  userName: {
+  name: {
+    color: '#FFFFFF',
     fontSize: 24,
-    fontWeight: '700',
-    color: 'white',
-    marginBottom: 4,
+    fontWeight: '900',
   },
-  userEmail: {
-    fontSize: 16,
-    color: 'rgba(255, 255, 255, 0.8)',
+  email: {
+    color: 'rgba(255,255,255,0.74)',
+    fontSize: 14,
+    marginTop: 4,
   },
-  statsSection: {
-    padding: 20,
+  section: {
+    paddingHorizontal: 18,
+    marginBottom: 22,
   },
   sectionTitle: {
+    color: palette.ink,
     fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 20,
-    marginTop: 20,
-    color: '#333',
-  },
-  statsCards: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  statsCard: {
-    flex: 1,
-    marginHorizontal: 6,
-    borderRadius: 16,
-    overflow: 'hidden',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-  },
-  statsCardContent: {
-    padding: 16,
-    alignItems: 'center',
-    minHeight: 120,
-    justifyContent: 'center',
-  },
-  statsIconContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontWeight: '900',
     marginBottom: 12,
   },
-  statsNumber: {
-    fontSize: 28,
+  statGrid: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 12,
+  },
+  statCard: {
+    flex: 1,
+    minHeight: 112,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: 14,
+    justifyContent: 'space-between',
+  },
+  statIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValue: {
+    color: palette.ink,
+    fontSize: 24,
+    fontWeight: '900',
+  },
+  statLabel: {
+    color: palette.muted,
+    fontSize: 12,
     fontWeight: '700',
-    color: 'white',
-    marginBottom: 4,
   },
-  statsLabel: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.8)',
+  progressCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
   },
-  completionCard: {
-    borderRadius: 16,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  completionHeader: {
+  progressBlock: {
     marginBottom: 16,
   },
-  completionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#555',
-  },
-  completionSection: {
-    marginBottom: 16,
-  },
-  completionLabelRow: {
+  progressLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-  completionLabel: {
-    fontSize: 15,
-    color: '#666',
+  progressLabel: {
+    color: palette.ink,
+    fontSize: 14,
+    fontWeight: '800',
   },
-  completionPercent: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#555',
+  progressValue: {
+    color: palette.muted,
+    fontSize: 14,
+    fontWeight: '800',
   },
-  progressBarContainer: {
-    height: 8,
-    backgroundColor: '#E0E0E0',
-    borderRadius: 4,
+  progressTrack: {
+    height: 9,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: '#EEF2F7',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 6,
+  },
+  friendsShell: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingVertical: 16,
     overflow: 'hidden',
   },
-  progressBar: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  totalStatsContainer: {
-    flexDirection: 'row',
-    marginTop: 20,
-    borderTopWidth: 1,
-    borderTopColor: '#EEEEEE',
-    paddingTop: 16,
-  },
-  totalStatItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  totalStatLabel: {
-    fontSize: 14,
-    color: '#888',
-    marginBottom: 4,
-  },
-  totalStatValue: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#555',
-  },
-  totalStatDivider: {
-    width: 1,
-    backgroundColor: '#EEEEEE',
-  },
   logoutButton: {
-    backgroundColor: '#f8f8f8',
-    borderRadius: 25,
-    paddingVertical: 14,
-    marginHorizontal: 20,
-    marginTop: 30,
-    marginBottom: 20,
-    alignItems: 'center',
+    marginHorizontal: 18,
+    marginTop: 2,
+    borderRadius: 18,
+    minHeight: 52,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#EEEEEE',
+    borderColor: '#F4C7D3',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
-  logoutButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#FF5F5F',
+  logoutText: {
+    color: palette.rose,
+    fontSize: 15,
+    fontWeight: '900',
   },
 });
 
