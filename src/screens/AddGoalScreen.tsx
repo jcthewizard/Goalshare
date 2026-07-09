@@ -24,7 +24,7 @@ const AddGoalScreen: React.FC<Props> = ({ navigation }) => {
   const { addGoal } = useGoals();
 
   const handleSave = async () => {
-    if (!title) {
+    if (!title.trim()) {
       Alert.alert('Error', 'Please enter a goal title');
       return;
     }
@@ -33,7 +33,7 @@ const AddGoalScreen: React.FC<Props> = ({ navigation }) => {
 
     try {
       const goalData = {
-        title,
+        title: title.trim(),
         targetDate: targetDate || null,
         isPinned,
       };
@@ -56,11 +56,7 @@ const AddGoalScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const openDatePicker = () => {
-    // On iOS, we can show the picker inline
-    // On Android, we need to use the showDatePicker state
-    if (Platform.OS === 'android') {
-      setShowDatePicker(true);
-    }
+    toggleCalendar();
   };
 
   const formatDisplayDate = (date: Date) => {
@@ -155,16 +151,13 @@ const AddGoalScreen: React.FC<Props> = ({ navigation }) => {
                       )}
                     </View>
 
-                    <TouchableOpacity
-                      onPress={toggleCalendar}
-                      style={styles.arrowButton}
-                    >
+                    <View style={styles.arrowButton}>
                       <FontAwesome5
                         name={(Platform.OS === 'ios' && showIOSDatePicker) || (Platform.OS === 'android' && showDatePicker) ? "chevron-down" : "chevron-right"}
                         size={16}
                         color="#BBBBBB"
                       />
-                    </TouchableOpacity>
+                    </View>
                   </View>
                 </TouchableOpacity>
               </Animated.View>

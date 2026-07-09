@@ -72,7 +72,8 @@ export const GoalProvider: React.FC<GoalProviderProps> = ({ children }) => {
           title: data.title,
           targetDate: data.targetDate?.toDate ? data.targetDate.toDate() : (data.targetDate ? new Date(data.targetDate) : null),
           isPinned: data.isPinned || false,
-          isCompleted: data.isCompleted || false,
+          isCompleted: Boolean(data.isCompleted || data.completed),
+          completed: Boolean(data.isCompleted || data.completed),
           completedDate: data.completedDate?.toDate ? data.completedDate.toDate() : (data.completedDate ? new Date(data.completedDate) : null),
           themeColors: data.themeColors || {
             primary: '#FF5F5F',
@@ -106,6 +107,7 @@ export const GoalProvider: React.FC<GoalProviderProps> = ({ children }) => {
         userId: user.uid,
         isPinned: goalData.isPinned || false,
         isCompleted: false,
+        completed: false,
         milestones: [],
         timeline: [],
         themeColors: goalData.themeColors || {
@@ -136,10 +138,18 @@ export const GoalProvider: React.FC<GoalProviderProps> = ({ children }) => {
       console.log('🎯 FIREBASE GOALS: Updating goal:', goalId);
       const goalRef = doc(db, 'goals', goalId);
 
-      const updateData = {
+      const updateData: any = {
         ...goalData,
         updatedAt: serverTimestamp()
       };
+
+      if ('isCompleted' in goalData) {
+        updateData.completed = Boolean(goalData.isCompleted);
+      }
+
+      if ('completed' in goalData) {
+        updateData.isCompleted = Boolean(goalData.completed);
+      }
 
       await updateDoc(goalRef, updateData);
       console.log('✅ FIREBASE GOALS: Goal updated successfully');
@@ -326,9 +336,16 @@ export const GoalProvider: React.FC<GoalProviderProps> = ({ children }) => {
 
       // Create updated milestones array
       const updatedMilestones = [...(goal.milestones || [])];
+      let imageUrl = milestoneData.imageUri;
+
+      if (milestoneData.imageUri && milestoneData.imageUri.startsWith('file://')) {
+        imageUrl = await uploadImage(milestoneData.imageUri, `milestones/${goalId}`);
+      }
+
       updatedMilestones[milestoneIndex] = {
         ...updatedMilestones[milestoneIndex],
         ...milestoneData,
+        imageUri: imageUrl,
         id: milestoneId // Ensure ID is preserved
       };
 

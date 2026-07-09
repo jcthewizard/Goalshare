@@ -1,15 +1,13 @@
 /* eslint-disable */
 // @ts-nocheck
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { useAuth } from './AuthContext';
+import { useAuth } from './FirebaseAuthContext';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { v4 as uuidv4 } from 'uuid';
 
 // API Configuration
-const API_BASE_URL = __DEV__ 
-  ? 'http://192.168.181.206:5001/api' 
-  : 'https://your-production-api.com/api';
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || '';
 
 // Types
 interface User {
@@ -101,6 +99,10 @@ const getAuthToken = async () => {
 
 const apiRequest = async (endpoint: string, options: any = {}) => {
   try {
+    if (!API_BASE_URL) {
+      throw new Error('Social API is not configured');
+    }
+
     const token = await getAuthToken();
     const url = `${API_BASE_URL}${endpoint}`;
     
@@ -147,6 +149,14 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
   const [feedUpdates, setFeedUpdates] = useState<MilestoneUpdate[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const saveFeedUpdates = async (updates: MilestoneUpdate[]) => {
+    try {
+      await AsyncStorage.setItem('feedUpdates', JSON.stringify(updates));
+    } catch (error) {
+      console.error('Error saving feed updates:', error);
+    }
+  };
 
   // Initialize with data
   useEffect(() => {
@@ -239,9 +249,8 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
       }
     } catch (error) {
       console.error('Error refreshing feed:', error);
-      setError('Failed to load feed');
-      // Fallback to mock data
       await loadMockFeedData();
+      setError(null);
     } finally {
       setLoading(false);
     }
@@ -353,11 +362,15 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
   };
 
   // Helper to save data to AsyncStorage
-  const saveSocialData = async () => {
+  const saveSocialData = async (
+    nextFriends = friends,
+    nextIncomingRequests = incomingRequests,
+    nextOutgoingRequests = outgoingRequests
+  ) => {
     try {
-      await AsyncStorage.setItem('friends', JSON.stringify(friends));
-      await AsyncStorage.setItem('incomingRequests', JSON.stringify(incomingRequests));
-      await AsyncStorage.setItem('outgoingRequests', JSON.stringify(outgoingRequests));
+      await AsyncStorage.setItem('friends', JSON.stringify(nextFriends));
+      await AsyncStorage.setItem('incomingRequests', JSON.stringify(nextIncomingRequests));
+      await AsyncStorage.setItem('outgoingRequests', JSON.stringify(nextOutgoingRequests));
     } catch (error) {
       console.error('Error saving social data:', error);
     }
@@ -392,8 +405,9 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
       createdAt: new Date().toISOString(),
     };
 
-    setOutgoingRequests([...outgoingRequests, newRequest]);
-    await saveSocialData();
+    const nextOutgoingRequests = [...outgoingRequests, newRequest];
+    setOutgoingRequests(nextOutgoingRequests);
+    await saveSocialData(friends, incomingRequests, nextOutgoingRequests);
   };
 
   const acceptFriendRequest = async (requestId: string): Promise<void> => {
@@ -408,19 +422,23 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
     };
 
     // Update state
-    setFriends([...friends, newFriend]);
-    setIncomingRequests(incomingRequests.filter(r => r.id !== requestId));
-    await saveSocialData();
+    const nextFriends = [...friends, newFriend];
+    const nextIncomingRequests = incomingRequests.filter(r => r.id !== requestId);
+    setFriends(nextFriends);
+    setIncomingRequests(nextIncomingRequests);
+    await saveSocialData(nextFriends, nextIncomingRequests, outgoingRequests);
   };
 
   const declineFriendRequest = async (requestId: string): Promise<void> => {
-    setIncomingRequests(incomingRequests.filter(r => r.id !== requestId));
-    await saveSocialData();
+    const nextIncomingRequests = incomingRequests.filter(r => r.id !== requestId);
+    setIncomingRequests(nextIncomingRequests);
+    await saveSocialData(friends, nextIncomingRequests, outgoingRequests);
   };
 
   const removeFriend = async (friendId: string): Promise<void> => {
-    setFriends(friends.filter(f => f.id !== friendId));
-    await saveSocialData();
+    const nextFriends = friends.filter(f => f.id !== friendId);
+    setFriends(nextFriends);
+    await saveSocialData(nextFriends, incomingRequests, outgoingRequests);
   };
 
   // Feed updates - Now using backend API
@@ -474,7 +492,11 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
           postType: 'milestone'
         };
 
-        setFeedUpdates(prev => [newUpdate, ...prev]);
+        setFeedUpdates(prev => {
+          const next = [newUpdate, ...prev];
+          saveFeedUpdates(next);
+          return next;
+        });
       }
     } catch (error) {
       console.error('Error creating milestone post:', error);
@@ -494,110 +516,106 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
         comments: [],
       };
 
-      setFeedUpdates(prev => [newUpdate, ...prev]);
+      setFeedUpdates(prev => {
+        const next = [newUpdate, ...prev];
+        saveFeedUpdates(next);
+        return next;
+      });
     }
   };
 
   const likeFeedItem = async (updateId: string): Promise<void> => {
+    if (!user) return;
+
+    setFeedUpdates(prev => {
+      const next = prev.map(update => {
+        if (update.id === updateId && !update.likes.includes(user.uid)) {
+          return { ...update, likes: [...update.likes, user.uid] };
+        }
+        return update;
+      });
+      saveFeedUpdates(next);
+      return next;
+    });
+
     try {
-      if (!user) return;
-
-      // Optimistic update
-      setFeedUpdates(prev =>
-        prev.map(update => {
-          if (update.id === updateId && !update.likes.includes(user.uid)) {
-            return { ...update, likes: [...update.likes, user.uid] };
-          }
-          return update;
-        })
-      );
-
-      // API call
       await apiRequest(`/posts/${updateId}/like`, {
         method: 'PATCH'
       });
-
     } catch (error) {
       console.error('Error liking post:', error);
-      // Revert optimistic update on error
-      setFeedUpdates(prev =>
-        prev.map(update => {
-          if (update.id === updateId) {
-            return { ...update, likes: update.likes.filter(id => id !== user?.uid) };
-          }
-          return update;
-        })
-      );
     }
   };
 
   const unlikeFeedItem = async (updateId: string): Promise<void> => {
+    if (!user) return;
+
+    setFeedUpdates(prev => {
+      const next = prev.map(update => {
+        if (update.id === updateId) {
+          return { ...update, likes: update.likes.filter(id => id !== user.uid) };
+        }
+        return update;
+      });
+      saveFeedUpdates(next);
+      return next;
+    });
+
     try {
-      if (!user) return;
-
-      // Optimistic update
-      setFeedUpdates(prev =>
-        prev.map(update => {
-          if (update.id === updateId) {
-            return { ...update, likes: update.likes.filter(id => id !== user.uid) };
-          }
-          return update;
-        })
-      );
-
-      // API call
       await apiRequest(`/posts/${updateId}/like`, {
         method: 'PATCH'
       });
-
     } catch (error) {
       console.error('Error unliking post:', error);
-      // Revert optimistic update on error
-      setFeedUpdates(prev =>
-        prev.map(update => {
-          if (update.id === updateId && !update.likes.includes(user.uid)) {
-            return { ...update, likes: [...update.likes, user.uid] };
-          }
-          return update;
-        })
-      );
     }
   };
 
   const addComment = async (updateId: string, text: string): Promise<void> => {
-    try {
-      if (!user || !text.trim()) return;
+    if (!user || !text.trim()) return;
 
+    const localComment = {
+      id: uuidv4(),
+      userId: user.uid,
+      displayName: user.displayName || user.email || 'You',
+      text: text.trim(),
+      timestamp: new Date().toISOString()
+    };
+
+    const appendComment = (comment) => {
+      setFeedUpdates(prev => {
+        const next = prev.map(update => {
+          if (update.id === updateId) {
+            return {
+              ...update,
+              comments: [...update.comments, comment]
+            };
+          }
+          return update;
+        });
+        saveFeedUpdates(next);
+        return next;
+      });
+    };
+
+    try {
       const response = await apiRequest(`/posts/${updateId}/comment`, {
         method: 'POST',
         body: JSON.stringify({ text: text.trim() })
       });
 
       if (response.success) {
-        // Update local state with new comment
-        setFeedUpdates(prev =>
-          prev.map(update => {
-            if (update.id === updateId) {
-              return {
-                ...update,
-                comments: [...update.comments, response.data.comment]
-              };
-            }
-            return update;
-          })
-        );
+        appendComment(response.data.comment || localComment);
       }
     } catch (error) {
       console.error('Error adding comment:', error);
-      Alert.alert('Error', 'Failed to add comment. Please try again.');
+      appendComment(localComment);
     }
   };
 
   const deleteComment = async (updateId: string, commentId: string): Promise<void> => {
     if (!user) return;
 
-    setFeedUpdates(
-      feedUpdates.map(update => {
+    const next = feedUpdates.map(update => {
         if (update.id === updateId) {
           return {
             ...update,
@@ -605,8 +623,9 @@ export const SocialProvider: React.FC<{children: React.ReactNode}> = ({ children
           };
         }
         return update;
-      })
-    );
+      });
+    setFeedUpdates(next);
+    await saveFeedUpdates(next);
   };
 
   // Utility functions

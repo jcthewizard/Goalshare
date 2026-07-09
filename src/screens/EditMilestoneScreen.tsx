@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { TextInput, Button, Title, useTheme, IconButton, Checkbox } from 'react-native-paper';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useGoals } from '../contexts/FirebaseGoalContext';
@@ -50,7 +49,7 @@ const EditMilestoneScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // Request camera permissions
   const requestCameraPermission = async () => {
-    const { status } = await Camera.requestCameraPermissionsAsync();
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
       Alert.alert('Permission needed', 'Camera permission is required to take photos');
       return false;

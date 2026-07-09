@@ -18,6 +18,7 @@ import { useGoals } from '../contexts/FirebaseGoalContext';
 import { ThemeColors } from '../types';
 
 import { useAuth } from '../contexts/FirebaseAuthContext';
+import { useSocial } from '../contexts/SocialContext';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation';
 import { format } from 'date-fns';
@@ -36,6 +37,7 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
   const { goalId } = route.params;
   const { goals, getGoals, deleteGoal, deleteMilestone, deleteTimelineItem, updateGoal, addTimelineItem } = useGoals();
   const { user } = useAuth();
+  const { addMilestoneCompletionUpdate } = useSocial();
   const [goal, setGoal] = useState(goals.find((g) => g.id === goalId) || null);
   const [animatedValues, setAnimatedValues] = useState<{[key: string]: Animated.Value}>({});
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -112,6 +114,12 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
     const updatedGoal = goals.find((g) => g.id === goalId) || null;
     setGoal(updatedGoal);
   }, [goals, goalId]);
+
+  useEffect(() => {
+    if (goal?.themeColors) {
+      setThemeColors(goal.themeColors);
+    }
+  }, [goal?.id, goal?.themeColors]);
 
   // Initialize animated values for milestones
   useEffect(() => {
@@ -243,6 +251,15 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
         isMilestone: milestone.isMilestone
       });
 
+      await addMilestoneCompletionUpdate({
+        goalId: goal.id,
+        goalTitle: goal.title,
+        milestoneId: milestone.id,
+        milestoneTitle: milestone.title,
+        milestoneDescription: milestone.description,
+        imageUri: milestone.imageUri,
+      });
+
       // Remove from milestones
       await deleteMilestone(goal.id, milestoneId);
 
@@ -282,9 +299,6 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
     console.log('🎨 Theme colors updated in state:', newThemeColors);
     toggleColorPicker();
 
-    // For now, just keep it in local state until database issues are resolved
-    // TODO: Re-enable database saving once backend is stable
-    /*
     if (goal) {
       try {
         console.log('💾 Saving theme colors to database for goal:', goal.id);
@@ -297,7 +311,6 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
         console.error('❌ Error saving theme colors:', error);
       }
     }
-    */
   };
 
   // NEW: function to handle page transition
@@ -540,7 +553,7 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
           style: "default",
           onPress: async () => {
             try {
-              await updateGoal(goal.id, { isCompleted: true, completedDate: new Date() });
+              await updateGoal(goal.id, { isCompleted: true, completed: true, completedDate: new Date() });
               navigation.goBack();
             } catch (error) {
               Alert.alert("Error", "Failed to complete goal. Please try again.");
@@ -689,6 +702,9 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
                   <Text style={styles.progressLabel}>
                     {totalMilestones - completedMilestones} steps left
                   </Text>
+                  <View style={styles.progressBarContainer}>
+                    <View style={[styles.progressBarFill, { width: `${progressPercentage}%` }]} />
+                  </View>
                 </View>
               </View>
             </LinearGradient>
@@ -920,6 +936,14 @@ const GoalDetailScreen: React.FC<Props> = ({ route, navigation }: Props): React.
                                   <Ionicons name="star" size={16} color="#FFD700" />
                                 </View>
                               ) : null}
+
+                              <TouchableOpacity
+                                style={styles.deleteButton}
+                                onPress={() => navigation.navigate('EditMilestone', { goalId: goal.id, milestoneId: step.id })}
+                                activeOpacity={0.7}
+                              >
+                                <FontAwesome5 name="pen" size={15} color="#2F80ED" />
+                              </TouchableOpacity>
 
                               {/* Delete Button */}
                               <TouchableOpacity

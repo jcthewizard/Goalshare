@@ -18,6 +18,7 @@ import {
   Platform,
   KeyboardAvoidingView,
   Keyboard,
+  Share,
   TouchableWithoutFeedback,
   KeyboardEvent,
 } from 'react-native';
@@ -182,9 +183,22 @@ const FeedScreen = () => {
     setCommentModalVisible(true);
   };
 
+  const handleSharePost = async (item) => {
+    try {
+      await Share.share({
+        message: `${item.displayName || 'A friend'} completed "${item.milestoneTitle}" for "${item.goalTitle}" on Goalshare.`,
+      });
+    } catch (error) {
+      console.error('Error sharing post:', error);
+    }
+  };
+
   const renderItem = ({ item, index }) => {
-    const isLiked = user ? item.likes.includes(user.uid) : false;
-    const hasComments = item.comments && item.comments.length > 0;
+    const likes = item.likes || [];
+    const comments = item.comments || [];
+    const displayName = item.displayName || item.user?.displayName || 'A friend';
+    const isLiked = user ? likes.includes(user.uid) : false;
+    const hasComments = comments.length > 0;
     const isOwnPost = user && item.userId === user.uid;
 
     // Use existing animations or create default values for items that don't have animations
@@ -220,7 +234,7 @@ const FeedScreen = () => {
               />
               <View style={styles.userTextContainer}>
                 <Text style={styles.username}>
-                  {isOwnPost ? 'You' : item.displayName}
+                  {isOwnPost ? 'You' : displayName}
                 </Text>
                 <Text style={styles.timestamp}>
                   {item.timestamp && !isNaN(new Date(item.timestamp).getTime())
@@ -238,7 +252,7 @@ const FeedScreen = () => {
 
           <View style={styles.goalInfo}>
             <Text style={styles.goalTitle}>
-              {isOwnPost ? '🎉 You completed' : `✨ ${item.displayName} completed`} a milestone for "{item.goalTitle}"
+              {isOwnPost ? 'You completed' : `${displayName} completed`} a milestone for "{item.goalTitle}"
             </Text>
             <View style={styles.milestoneContainer}>
               <LinearGradient
@@ -287,7 +301,7 @@ const FeedScreen = () => {
                   color={isLiked ? "#FF6B6B" : "#666"}
                 />
                 <Text style={[styles.likeCount, isLiked && styles.likedText]}>
-                  {item.likes.length}
+                  {likes.length}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -302,11 +316,11 @@ const FeedScreen = () => {
                 color="#666"
               />
               <Text style={styles.commentCount}>
-                {item.comments.length}
+                {comments.length}
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionButton}>
+            <TouchableOpacity style={styles.actionButton} onPress={() => handleSharePost(item)}>
               <MaterialCommunityIcons
                 name="share-outline"
                 size={22}
@@ -319,9 +333,9 @@ const FeedScreen = () => {
             <View style={styles.commentsContainer}>
               <Divider style={styles.divider} />
               <Text style={styles.commentsHeader}>
-                Comments ({item.comments.length})
+                Comments ({comments.length})
               </Text>
-              {item.comments.slice(0, 2).map(comment => (
+              {comments.slice(0, 2).map(comment => (
                 <View key={comment.id} style={styles.commentItem}>
                   <Text style={styles.commentUsername}>
                     {comment.userId === user?.uid ? 'You' : comment.displayName}
@@ -334,13 +348,13 @@ const FeedScreen = () => {
                   </Text>
                 </View>
               ))}
-              {item.comments.length > 2 && (
+              {comments.length > 2 && (
                 <TouchableOpacity
                   style={styles.viewMoreComments}
                   onPress={() => openCommentModal(item.id)}
                 >
                   <Text style={styles.viewMoreCommentsText}>
-                    View all {item.comments.length} comments
+                    View all {comments.length} comments
                   </Text>
                 </TouchableOpacity>
               )}
@@ -358,6 +372,7 @@ const FeedScreen = () => {
   const renderCommentModal = () => {
     const post = feedUpdates.find(update => update.id === activePostId);
     if (!post) return null;
+    const comments = post.comments || [];
 
     return (
       <Modal
@@ -380,7 +395,7 @@ const FeedScreen = () => {
             <View style={styles.modalHandle} />
 
             <FlatList
-              data={post.comments}
+              data={comments}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 <View style={styles.modalCommentItem}>

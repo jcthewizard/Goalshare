@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { TextInput, Button, Title, useTheme, IconButton, Checkbox } from 'react-native-paper';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { useGoals } from '../contexts/FirebaseGoalContext';
@@ -29,6 +28,7 @@ const AddMilestoneScreen: React.FC<Props> = ({ route, navigation }) => {
   const { goalId } = route.params;
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [image, setImage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [isMilestone, setIsMilestone] = useState(false);
   const { addMilestone } = useGoals();
@@ -36,7 +36,7 @@ const AddMilestoneScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // Request camera permissions
   const requestCameraPermission = async () => {
-    const { status } = await Camera.requestCameraPermissionsAsync();
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
       Alert.alert('Permission needed', 'Camera permission is required to take photos');
       return false;
@@ -68,7 +68,7 @@ const AddMilestoneScreen: React.FC<Props> = ({ route, navigation }) => {
       });
 
       if (!result.canceled) {
-        // setImage(result.assets[0].uri); // This line is removed as per the edit hint
+        setImage(result.assets[0].uri);
       }
     } catch (error) {
       Alert.alert('Camera Error', 'Failed to take photo');
@@ -90,7 +90,7 @@ const AddMilestoneScreen: React.FC<Props> = ({ route, navigation }) => {
       });
 
       if (!result.canceled) {
-        // setImage(result.assets[0].uri); // This line is removed as per the edit hint
+        setImage(result.assets[0].uri);
       }
     } catch (error) {
       Alert.alert('Photo Library Error', 'Failed to select image');
@@ -108,23 +108,16 @@ const AddMilestoneScreen: React.FC<Props> = ({ route, navigation }) => {
     setLoading(true);
 
     try {
-      // Optimistic UI - immediately navigate to home screen
-      navigation.navigate('Main', { screen: 'Home' });
-
-      // Show success feedback immediately
-      // We'll handle the actual API call in the background
       await addMilestone(goalId, {
         title,
         description,
+        imageUri: image || undefined,
         isMilestone
       });
 
-      // The navigation already happened above, so we don't need to call goBack()
-    } catch (error) {
-      // If there's an error, show it to the user
-      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to add milestone');
-      // Navigate back to the current screen to let user retry
       navigation.goBack();
+    } catch (error) {
+      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to add milestone');
     } finally {
       setLoading(false);
     }
@@ -199,6 +192,38 @@ const AddMilestoneScreen: React.FC<Props> = ({ route, navigation }) => {
               color="#FFD700"
             />
           </View>
+        </View>
+
+        <View style={styles.photoSection}>
+          <Text style={styles.sectionTitle}>Photo</Text>
+          <Text style={styles.sectionSubtitle}>Add a progress photo now or capture one later.</Text>
+
+          {image ? (
+            <View style={styles.imagePreviewContainer}>
+              <Image source={{ uri: image }} style={styles.imagePreview} />
+              <View style={styles.imageOverlay}>
+                <TouchableOpacity style={styles.removeImageButton} onPress={() => setImage(null)}>
+                  <FontAwesome5 name="trash-alt" size={16} color="#FFF" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.photoOptionsContainer}>
+              <TouchableOpacity style={styles.photoOptionButton} onPress={takePhoto}>
+                <LinearGradient colors={['#FF6B5F', '#F5A623']} style={styles.photoOptionGradient}>
+                  <FontAwesome5 name="camera" size={24} color="#FFF" />
+                  <Text style={styles.photoOptionText}>Take Photo</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.photoOptionButton} onPress={pickImage}>
+                <LinearGradient colors={['#2F80ED', '#56CCF2']} style={styles.photoOptionGradient}>
+                  <FontAwesome5 name="images" size={24} color="#FFF" />
+                  <Text style={styles.photoOptionText}>Choose Photo</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         {/* Action Buttons */}
